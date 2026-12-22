@@ -359,9 +359,13 @@ export function initFinanceApp() {
                 title: 'Delete transaction?',
                 message: `Remove "${tx.name}" (${formatIDR(tx.amount)}) from your ledger? This updates all charts and budgets immediately.`,
                 confirmText: 'Delete',
-                onConfirm: () => {
-                    store.deleteTransaction(id);
-                    ui.showToast('Transaction deleted.', 'info');
+                onConfirm: async () => {
+                    try {
+                        await store.deleteTransaction(id);
+                        ui.showToast('Transaction deleted.', 'info');
+                    } catch (err) {
+                        ui.showToast(err.message || 'Failed to delete transaction.');
+                    }
                 },
             });
             return;
@@ -394,9 +398,13 @@ export function initFinanceApp() {
                 title: `Delete ${label} budget?`,
                 message: 'Your transactions remain intact, but this category will no longer be tracked against a monthly limit.',
                 confirmText: 'Delete budget',
-                onConfirm: () => {
-                    store.deleteBudget(cat);
-                    ui.showToast(`${label} budget removed.`, 'info');
+                onConfirm: async () => {
+                    try {
+                        await store.deleteBudget(cat);
+                        ui.showToast(`${label} budget removed.`, 'info');
+                    } catch (err) {
+                        ui.showToast(err.message || 'Failed to remove budget.');
+                    }
                 },
             });
             return;
@@ -524,15 +532,19 @@ export function initFinanceApp() {
             title: 'Delete transaction?',
             message: `Remove "${tx.name}" (${formatIDR(tx.amount)}) from your ledger?`,
             confirmText: 'Delete',
-            onConfirm: () => {
-                store.deleteTransaction(id);
-                ui.showToast('Transaction deleted.', 'info');
+            onConfirm: async () => {
+                try {
+                    await store.deleteTransaction(id);
+                    ui.showToast('Transaction deleted.', 'info');
+                } catch (err) {
+                    ui.showToast(err.message || 'Failed to delete transaction.');
+                }
             },
         });
     });
 
     // Transaction form submit
-    document.getElementById('tx-form').addEventListener('submit', (e) => {
+    document.getElementById('tx-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         clearTxErrors();
 
@@ -571,19 +583,28 @@ export function initFinanceApp() {
         }
         if (!valid) return;
 
+        const submitBtn = document.getElementById('tx-submit-btn');
+        if (submitBtn) submitBtn.disabled = true;
+
         const payload = { type, amount, name, category, date, description };
-        if (id) {
-            store.updateTransaction(id, payload);
-            ui.showToast('Transaction updated.');
-        } else {
-            store.addTransaction(payload);
-            const txMonth = date.slice(0, 7);
-            if (txMonth !== store.getState().activeMonth) {
-                store.setActiveMonth(txMonth);
+        try {
+            if (id) {
+                await store.updateTransaction(id, payload);
+                ui.showToast('Transaction updated.');
+            } else {
+                await store.addTransaction(payload);
+                const txMonth = date.slice(0, 7);
+                if (txMonth !== store.getState().activeMonth) {
+                    store.setActiveMonth(txMonth);
+                }
+                ui.showToast('Transaction added to ledger.');
             }
-            ui.showToast('Transaction added to ledger.');
+            closeModal('tx-modal');
+        } catch (err) {
+            ui.showToast(err.message || 'Failed to save transaction.');
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
-        closeModal('tx-modal');
     });
 
     // Update current spent preview when changing category in Budget modal
@@ -596,7 +617,7 @@ export function initFinanceApp() {
     });
 
     // Budget form submit
-    document.getElementById('budget-form').addEventListener('submit', (e) => {
+    document.getElementById('budget-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         clearBudgetErrors();
 
@@ -617,13 +638,17 @@ export function initFinanceApp() {
             return;
         }
 
-        store.upsertBudget(category, limit);
-        closeModal('budget-modal');
-        ui.showToast(editCat ? 'Budget limit updated.' : 'New budget created.');
+        try {
+            await store.upsertBudget(category, limit);
+            closeModal('budget-modal');
+            ui.showToast(editCat ? 'Budget limit updated.' : 'New budget created.');
+        } catch (err) {
+            ui.showToast(err.message || 'Failed to save budget.');
+        }
     });
 
     // Savings target form submit
-    document.getElementById('savings-form').addEventListener('submit', (e) => {
+    document.getElementById('savings-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const val = Number(document.getElementById('savings-target-input').value);
         if (!Number.isFinite(val) || val < 0) {
@@ -632,9 +657,13 @@ export function initFinanceApp() {
             err.classList.remove('hidden');
             return;
         }
-        store.setSavingsTarget(val);
-        closeModal('savings-modal');
-        ui.showToast('Savings target updated.');
+        try {
+            await store.setSavingsTarget(val);
+            closeModal('savings-modal');
+            ui.showToast('Savings target updated.');
+        } catch (err) {
+            ui.showToast(err.message || 'Failed to update savings target.');
+        }
     });
 
     // RAG chat composer
@@ -659,9 +688,13 @@ export function initFinanceApp() {
             title: 'Clear conversation?',
             message: 'Remove all simulated RAG messages and source snapshots from your browser storage?',
             confirmText: 'Clear chat',
-            onConfirm: () => {
-                store.clearChatHistory();
-                ui.showToast('Conversation cleared.', 'info');
+            onConfirm: async () => {
+                try {
+                    await store.clearChatHistory();
+                    ui.showToast('Conversation cleared.', 'info');
+                } catch (err) {
+                    ui.showToast(err.message || 'Failed to clear conversation.');
+                }
             },
         });
     });

@@ -79,6 +79,13 @@ export function createStore() {
             description: t.description || '',
         }));
 
+        if (state.transactions.length > 0) {
+            const hasActiveMonthTx = state.transactions.some((t) => String(t.date).startsWith(state.activeMonth));
+            if (!hasActiveMonthTx) {
+                state.activeMonth = String(state.transactions[0].date).slice(0, 7);
+            }
+        }
+
         state.budgets = (Array.isArray(boot.budgets) ? boot.budgets : []).map((b) => ({
             id: b.id,
             category: b.category_slug,
