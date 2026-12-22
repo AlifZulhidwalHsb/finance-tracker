@@ -3,7 +3,7 @@ import { formatIDR, formatMonthLabel } from './format.js';
 import { createStore } from './store.js';
 import { createChartManager } from './charts.js';
 import { createUI } from './ui.js';
-import { runSimulatedRagQuery } from './rag.js';
+import { financeApi } from './api.js';
 
 export function initFinanceApp() {
     const root = document.getElementById('finance-app');
@@ -225,36 +225,47 @@ export function initFinanceApp() {
         document.getElementById('rag-send-btn').disabled = true;
         store.appendChatMessage({ role: 'user', content: query });
 
-        // Simulate realistic multi-step RAG pipeline
-        viewState.ragStatus = 'Identifying financial intent…';
+        viewState.ragStatus = 'Retrieving financial context & querying Groq AI…';
         ui.renderAssistant(viewState.ragStatus);
 
-        setTimeout(() => {
-            viewState.ragStatus = 'Retrieving relevant transactions and budgets…';
-            ui.renderAssistant(viewState.ragStatus);
+        financeApi
+            .askAssistant(query, store.getState().activeMonth)
+            .then((result) => {
+                viewState.ragStatus = null;
+                viewState.ragBusy = false;
+                document.getElementById('rag-send-btn').disabled = false;
 
-            setTimeout(() => {
-                viewState.ragStatus = 'Generating grounded response from local data…';
-                ui.renderAssistant(viewState.ragStatus);
+                const intents = result.context?.intents || [];
+                const sources = result.context?.sources || [];
 
-                setTimeout(() => {
-                    const result = runSimulatedRagQuery(query, store);
-                    viewState.ragStatus = null;
-                    viewState.ragBusy = false;
-                    document.getElementById('rag-send-btn').disabled = false;
+                store.appendChatMessage({
+                    role: 'assistant',
+                    content: result.answer,
+                    intent: intents.join(', ') || 'general',
+                    confidence: 'high',
+                    highlights: [
+                        `Period: ${result.context?.period || store.getState().activeMonth}`,
+                        `Records retrieved: ${result.context?.records_retrieved ?? 0}`,
+                    ],
+                    sources: sources.map((s) => ({ label: s, detail: 'PostgreSQL' })),
+                    evidenceRecords: [],
+                });
+            })
+            .catch((err) => {
+                viewState.ragStatus = null;
+                viewState.ragBusy = false;
+                document.getElementById('rag-send-btn').disabled = false;
 
-                    store.appendChatMessage({
-                        role: 'assistant',
-                        content: result.answer,
-                        intent: result.intent,
-                        confidence: result.confidence,
-                        highlights: result.highlights,
-                        sources: result.sources,
-                        evidenceRecords: result.evidenceRecords,
-                    });
-                }, 260);
-            }, 260);
-        }, 220);
+                store.appendChatMessage({
+                    role: 'assistant',
+                    content: err.message || 'AI Assistant is currently unavailable. Please check your Groq configuration.',
+                    intent: 'error',
+                    confidence: 'low',
+                    highlights: [],
+                    sources: [],
+                    evidenceRecords: [],
+                });
+            });
     }
 
     // --- Delegated click events ---
@@ -680,6 +691,9 @@ export function initFinanceApp() {
         }
     });
 
-    // First render
+    // First render & hydrate from PostgreSQL
     render();
+    store.hydrate().catch((err) => {
+        console.error('Failed to hydrate finance store:', err);
+    });
 }
